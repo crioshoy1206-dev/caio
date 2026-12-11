@@ -36,6 +36,7 @@ export async function deleteAccount(user) {
   // 친구 관계, 공개 프로필, 내 일정과 설정
   await deleteAll(await getDocs(query(collection(db, 'friendships'), where('memberIds', 'array-contains', uid))))
   await deleteDoc(doc(db, 'profiles', uid))
+  await deleteDoc(doc(db, 'birthdays', uid))
   await deleteAll(await getDocs(collection(db, 'users', uid, 'days')))
   await deleteAll(await getDocs(collection(db, 'users', uid, 'settings')))
 

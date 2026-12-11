@@ -8,41 +8,50 @@ import { useReorder } from './drag.js'
 export default function DayPanel({
   dateKey, day, recurring, holiday, onChange, onManageRecurring, onClose, onMove, initialTab = 'events',
   shared = [], uid, onOpenShared, onCreateShared, onSaveEvent, getRange,
+  docked = false, autoAdd = false, lunar = '', birthdays = [],
 }) {
   const [tab, setTab] = useState(initialTab)
 
   // Esc로 닫기, 좌우 방향키로 날짜 이동 (입력 중일 때는 제외)
   useEffect(() => {
     const onKey = (e) => {
-      if (document.querySelectorAll('.modal-backdrop').length > 1) return
-      if (e.key === 'Escape') onClose()
-      const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)
+      if (document.querySelectorAll('.modal-backdrop').length > (docked ? 0 : 1)) return
+      if (e.key === 'Escape' && !docked) onClose()
+      const el = document.activeElement
+      const typing = ['TEXTAREA', 'SELECT'].includes(el?.tagName)
+        || (el?.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(el.type))
       if (!typing && e.key === 'ArrowLeft') onMove(-1)
       if (!typing && e.key === 'ArrowRight') onMove(1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, onMove])
+  }, [onClose, onMove, docked])
 
   const skipped = day.skipRecurring || []
   const fixedCount = recurring.filter((r) => !skipped.includes(r.id)).length
   const tabs = [
-    ['events', '일정', day.events.length + shared.length],
+    ['events', '일정', day.events.length + shared.length + birthdays.length],
     ['todos', '할 일', day.todos.length],
     ['timetable', '시간표', day.timetable.length + fixedCount + timedSlots(day.events).length],
   ]
   return (
-    <div className="modal-backdrop day-backdrop" onClick={onClose}>
-    <div className="modal day-modal" role="dialog" aria-label={formatLong(dateKey)} onClick={(e) => e.stopPropagation()}>
+    <div className={docked ? 'day-dock' : 'modal-backdrop day-backdrop'} onClick={docked ? undefined : onClose}>
+    <div className={docked ? 'day-modal docked' : 'modal day-modal'} role={docked ? 'region' : 'dialog'}
+      aria-label={formatLong(dateKey)} onClick={(e) => e.stopPropagation()}>
       <div className="sheet-handle" />
       <div className="day-head">
         <button className="icon-btn" onClick={() => onMove(-1)} aria-label="전날">‹</button>
         <div className="day-title">
           <h3 className={holiday ? 'holiday' : ''}>{formatLong(dateKey)}</h3>
-          {holiday && <span className="holiday-name">{holiday.join(' · ')}</span>}
+          {(holiday || lunar) && (
+            <span className="day-sub">
+              {lunar && <span className="lunar-name">{lunar}</span>}
+              {holiday && <span className="holiday-name">{holiday.join(' · ')}</span>}
+            </span>
+          )}
         </div>
         <button className="icon-btn" onClick={() => onMove(1)} aria-label="다음 날">›</button>
-        <button className="del big" onClick={onClose} aria-label="닫기">×</button>
+        <button className="del big" onClick={onClose} aria-label={docked ? '패널 닫기' : '닫기'}>×</button>
       </div>
       <div className="tabs">
         {tabs.map(([id, label, count]) => (
@@ -53,6 +62,17 @@ export default function DayPanel({
       </div>
       {tab === 'events' && (
         <>
+          {birthdays.length > 0 && (
+            <ul className="birthday-box" aria-label="생일">
+              {birthdays.map((b) => (
+                <li key={b.uid}>
+                  <span className="birthday-dot" aria-hidden="true" />
+                  <strong>{b.me ? '내 생일' : `${b.name} 생일`}</strong>
+                  {b.lunar && <span className="muted small">음력</span>}
+                </li>
+              ))}
+            </ul>
+          )}
           {shared.length > 0 && <div className="shared-box">
             {shared.map((ev) => {
               const st = ev.members?.[uid]?.status
@@ -71,7 +91,8 @@ export default function DayPanel({
             })}
           </div>}
           <Events key={dateKey} dateKey={dateKey} items={day.events} onChange={(events) => onChange({ ...day, events })}
-            onCreateShared={onCreateShared} hasShared={shared.length > 0} onSaveEvent={onSaveEvent} getRange={getRange} />
+            onCreateShared={onCreateShared} hasShared={shared.length > 0 || birthdays.length > 0} onSaveEvent={onSaveEvent} getRange={getRange}
+            autoAdd={autoAdd} />
         </>
       )}
       {tab === 'todos' && (
@@ -95,14 +116,14 @@ export default function DayPanel({
   )
 }
 
-function Events({ dateKey, items, onChange, onCreateShared, hasShared, onSaveEvent, getRange }) {
+function Events({ dateKey, items, onChange, onCreateShared, hasShared, onSaveEvent, getRange, autoAdd = false }) {
   const { colorOf, defaultId } = useCategories()
   const blank = {
     title: '', memo: '', categoryId: defaultId, from: dateKey, to: dateKey, timed: false, startTime: '09:00', endTime: '10:00',
   }
   const [form, setForm] = useState(blank)
   const [editing, setEditing] = useState(null)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(autoAdd)
   const [error, setError] = useState('')
   const { list, begin, dragging, refs } = useReorder(items, onChange)
   const formRef = useRef(null)

@@ -15,6 +15,22 @@ service cloud.firestore {
       allow write: if signedIn() && me() == uid;
     }
 
+    // 생일(선택): 본인이 쓰고, 본인과 친구로 수락된 사람만 읽기
+    function pairId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+    function isFriend(uid) {
+      let f = /databases/$(database)/documents/friendships/$(pairId(me(), uid));
+      return exists(f) && get(f).data.status == 'accepted';
+    }
+    match /birthdays/{uid} {
+      allow read: if signedIn() && (me() == uid || isFriend(uid));
+      allow delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['month', 'day', 'lunar'])
+        && request.resource.data.month is int && request.resource.data.month >= 1 && request.resource.data.month <= 12
+        && request.resource.data.day is int && request.resource.data.day >= 1 && request.resource.data.day <= 31
+        && request.resource.data.lunar is bool;
+    }
+
     // 친구 관계: 두 사람만 읽고, 요청한 사람이 만들고, 받은 사람만 수락, 둘 다 삭제 가능
     match /friendships/{id} {
       // 아직 없는 문서는 내 uid가 들어간 id일 때만 조회 가능 (이미 요청했는지 확인용)

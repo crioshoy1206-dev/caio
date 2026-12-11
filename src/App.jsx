@@ -16,6 +16,9 @@ import { SearchIcon } from './icons.jsx'
 import { keyAt, useBlockDrag } from './drag.js'
 import { moveSlot, placeEvent, shiftEvent, spanKey, spanRange, timedSlots } from './events.js'
 import { deleteAccount } from './account.js'
+import { LayerToggles, MiniCalendar, ShortcutHelp, useLayers, useWide } from './Sidebar.jsx'
+import { lunarLabel, lunarOf } from './lunar.js'
+import { birthdaysBetween, birthdayText, loadFriendBirthdays, saveMyBirthday, watchMyBirthday } from './birthdays.js'
 import { FriendsView, SHARED_COLOR, SharedEventForm, SharedEventModal } from './Social.jsx'
 import { ensureProfile, isJoined, myStatus, watchFriends, watchSharedEvents } from './social.js'
 
@@ -89,6 +92,15 @@ function Shell({ user }) {
   const [openShared, setOpenShared] = useState(null)
   const [creatingShared, setCreatingShared] = useState(null)
   const [searching, setSearching] = useState(false)
+  const [addNonce, setAddNonce] = useState(0) // 늘어날 때마다 날짜 패널의 '새 일정' 입력칸을 엽니다
+  const [addFor, setAddFor] = useState(null)
+  const [weekPick, setWeekPick] = useState(false) // 넓은 화면의 시간표에서 날짜를 눌러 연 창
+  useEffect(() => { setWeekPick(false); if (tab !== 'calendar') setAddFor(null) }, [tab])
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const [layers, toggleLayer] = useLayers()
+  const wide = useWide()
+  const [myBirthday, setMyBirthday] = useState(null)
+  const [friendBirthdays, setFriendBirthdays] = useState([])
 
   const cells = useMemo(() => monthCells(cursor.year, cursor.month), [cursor])
   const monthFrom = toKey(cells[0])
@@ -110,6 +122,23 @@ function Shell({ user }) {
   }, [user])
   useEffect(() => watchFriends(user.uid, setFriends), [user.uid])
   useEffect(() => watchSharedEvents(user.uid, setSharedEvents), [user.uid])
+  useEffect(() => watchMyBirthday(user.uid, setMyBirthday), [user.uid])
+  const acceptedIds = friends.filter((f) => f.status === 'accepted').map((f) => f.uid).sort().join(',')
+  useEffect(() => {
+    let live = true
+    loadFriendBirthdays(friends).then((list) => live && setFriendBirthdays(list)).catch(() => {})
+    return () => { live = false }
+  }, [acceptedIds]) // eslint-disable-line react-hooks/exhaustive-deps
+  const people = useMemo(() => [
+    ...(myBirthday ? [{ uid: user.uid, name: '내', me: true, ...myBirthday }] : []),
+    ...friendBirthdays,
+  ], [myBirthday, friendBirthdays, user.uid])
+  const birthdayMap = useMemo(
+    () => birthdaysBetween(people, addDays(monthFrom, -7), addDays(monthTo, 7)),
+    [people, monthFrom, monthTo],
+  )
+  // 넓은 화면에서는 오른쪽에 선택한 날짜 패널을 늘 띄워 둡니다
+  useEffect(() => { if (wide) setDayOpen((v) => v || 'events') }, [wide])
   // 거절한 약속은 캘린더에서 빼고, 초대받은 약속은 점선으로 보여 줍니다
   const visibleShared = sharedEvents.filter((e) => myStatus(e, user.uid) !== 'declined')
   const pendingCount = friends.filter((f) => f.status === 'pending' && f.incoming).length +
@@ -146,7 +175,7 @@ function Shell({ user }) {
 
   const openDay = (key, initialTab = 'events') => {
     setSelected(key)
-    setDayOpen(initialTab)
+    setDayOpen((prev) => (wide && prev && initialTab === 'events' ? prev : initialTab))
     const d = fromKey(key)
     setCursor({ year: d.getFullYear(), month: d.getMonth() })
   }
@@ -158,7 +187,52 @@ function Shell({ user }) {
       setCursor({ year: d.getFullYear(), month: d.getMonth() })
     }
   }
-  const closeDay = () => setDayOpen(null)
+  const closeDay = () => {
+    if (wide && tab === 'week') setWeekPick(false)
+    else setDayOpen(null)
+  }
+  // 선택한 날짜(없으면 오늘)에 새 일정 · 할 일 입력칸을 바로 엽니다
+  const addNew = (kind = 'events') => {
+    setTab('calendar')
+    setDayOpen(kind)
+    if (kind === 'events') { setAddNonce((n) => n + 1); setAddFor(selected) }
+  }
+  useEffect(() => { setAddFor((v) => (v === selected ? v : null)) }, [selected])
+  const goToday = () => {
+    const d = new Date()
+    setCursor({ year: d.getFullYear(), month: d.getMonth() })
+    setWeekStart(mondayOf(today))
+    setSelected(today)
+  }
+  const moveMonth = (delta) => setCursor(({ year, month }) => {
+    const d = new Date(year, month + delta, 1)
+    return { year: d.getFullYear(), month: d.getMonth() }
+  })
+
+  // 단축키 (입력 중이거나 다른 창이 열려 있으면 쓰지 않음)
+  const keyRef = useRef()
+  keyRef.current = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const el = document.activeElement
+    if (['TEXTAREA', 'SELECT'].includes(el?.tagName) || el?.isContentEditable) return
+    if (el?.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(el.type)) return
+    if (document.querySelector('.modal-backdrop')) return
+    const k = e.key.toLowerCase()
+    if (k === 't') goToday()
+    else if (k === 'n') { e.preventDefault(); addNew('events') }
+    else if (k === '/') { e.preventDefault(); setSearching(true) }
+    else if (k === '?') setShowShortcuts(true)
+    else if (k === '[' || k === ']') {
+      const delta = k === '[' ? -1 : 1
+      if (tab === 'week') setWeekStart((w) => addDays(w, delta * 7))
+      else moveMonth(delta)
+    } else if (['1', '2', '3', '4'].includes(k)) setTab(['calendar', 'week', 'friends', 'me'][Number(k) - 1])
+  }
+  useEffect(() => {
+    const fn = (e) => keyRef.current(e)
+    window.addEventListener('keydown', fn)
+    return () => window.removeEventListener('keydown', fn)
+  }, [])
   // 달력에서 블록을 다른 날짜로 끌어 놓았을 때
   const dropBlock = ({ kind, item, key, grab }, target) => {
     const delta = daysBetween(grab || key, target)
@@ -173,65 +247,13 @@ function Shell({ user }) {
     saveDay(user.uid, selected, next).catch(saveError)
   }
 
-  return (
-    <CategoryProvider value={categoryCtx}>
-      <div className="app">
-        {tab === 'calendar' && (
-          <MonthView
-            cursor={cursor} setCursor={setCursor} cells={cells} days={days} today={today}
-            recurring={recurring} categories={categories} colorOf={colorOf}
-            hiddenCats={hiddenCats} setHiddenCats={setHiddenCats}
-            onPick={(key) => openDay(key)} onManageCategories={() => setShowCategories(true)}
-            shared={visibleShared} uid={user.uid} onDropBlock={dropBlock} onSearch={() => setSearching(true)}
-          />
-        )}
-        {tab === 'week' && (
-          <WeekView
-            weekStart={weekStart} setWeekStart={setWeekStart} today={today} days={days}
-            recurring={recurring} colorOf={colorOf}
-            onPick={openDay} onManageRecurring={() => setShowRecurring(true)}
-            shared={visibleShared.filter((e) => isJoined(e, user.uid))} onOpenShared={setOpenShared}
-          />
-        )}
-        {tab === 'friends' && (
-          <FriendsView user={user} friendCode={friendCode} friends={friends} sharedEvents={sharedEvents}
-            today={today} onOpenEvent={setOpenShared} />
-        )}
-        {tab === 'me' && (
-          <ProfileView
-            user={user} categories={categories} recurring={recurring}
-            onManageCategories={() => setShowCategories(true)}
-            onManageRecurring={() => setShowRecurring(true)}
-          />
-        )}
-      </div>
-
-      <nav className="bottom-nav" aria-label="메뉴">
-        {[
-          ['calendar', <NavIcon key="c" d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />, '캘린더'],
-          ['week', <NavIcon key="w" d="M4 4h16v16H4zM4 9h16M9 4v16M14 4v16" />, '시간표'],
-          ['friends', <NavIcon key="f" d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.8c2.1.6 3.5 2.3 3.5 5.2" />, '친구'],
-          ['me', <NavIcon key="m" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />, '내 정보'],
-        ].map(([id, icon, label]) => (
-          <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined}
-            onClick={() => setTab(id)}>
-            <span className="nav-icon">
-              {icon}
-              {id === 'friends' && pendingCount > 0 && <span className="nav-badge">{pendingCount}</span>}
-            </span>
-            <span>{label}</span>
-          </button>
-        ))}
-      </nav>
-
-      {searching && (
-          <SearchModal uid={user.uid} shared={visibleShared} today={today}
-            onClose={() => setSearching(false)}
-            onPick={(key) => { setSearching(false); setTab('calendar'); openDay(key) }} />
-        )}
-        {dayOpen && (
+  const renderDay = (docked) => (
         <DayPanel
-          key={dayOpen}
+          key={dayOpen + ':' + addNonce}
+          docked={docked}
+          autoAdd={addFor === selected && dayOpen === 'events'}
+          lunar={layers.lunar ? lunarLabel(lunarOf(selected)) : ''}
+          birthdays={layers.birthdays ? birthdayMap[selected] || birthdaysBetween(people, selected, selected)[selected] || [] : []}
           dateKey={selected}
           day={selectedDay}
           holiday={holidayOn(selected)}
@@ -251,7 +273,99 @@ function Shell({ user }) {
           onOpenShared={setOpenShared}
           onCreateShared={() => setCreatingShared(selected)}
         />
+  )
+
+  return (
+    <CategoryProvider value={categoryCtx}>
+      <div className={wide ? 'shell wide' : 'shell'}>
+      {wide && (
+        <aside className="sidebar" aria-label="사이드바">
+          <div className="side-brand"><LogoMark size={30} /><strong>CAIO</strong></div>
+          <div className="side-create">
+            <button className="primary-btn" onClick={() => addNew('events')}>+ 일정</button>
+            <button className="ghost-btn" onClick={() => addNew('todos')}>+ 할 일</button>
+          </div>
+          <MiniCalendar cursor={cursor} selected={selected} today={today}
+            marks={new Set(Object.keys(days).filter((k) => days[k]?.events?.length))}
+            onPick={(k) => { setTab('calendar'); openDay(k) }} />
+          <nav className="side-nav" aria-label="메뉴">
+            {NAV.map(([id, d, label]) => (
+              <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined}
+                onClick={() => setTab(id)}>
+                <NavIcon d={d} /><span>{label}</span>
+                {id === 'friends' && pendingCount > 0 && <span className="side-badge">{pendingCount}</span>}
+              </button>
+            ))}
+          </nav>
+          <section className="side-section">
+            <h4>캘린더에 표시</h4>
+            <LayerToggles layers={layers} onToggle={toggleLayer} />
+          </section>
+          <div className="side-foot">
+            <button className="link-btn" onClick={() => setShowShortcuts(true)}>단축키 <kbd>?</kbd></button>
+            <LegalLinks />
+          </div>
+        </aside>
       )}
+      <div className="app">
+        {tab === 'calendar' && (
+          <MonthView
+            cursor={cursor} setCursor={setCursor} cells={cells} days={days} today={today}
+            recurring={recurring} categories={categories} colorOf={colorOf}
+            hiddenCats={hiddenCats} setHiddenCats={setHiddenCats}
+            onPick={(key) => openDay(key)} onManageCategories={() => setShowCategories(true)}
+            shared={visibleShared} uid={user.uid} onDropBlock={dropBlock} onSearch={() => setSearching(true)}
+            layers={layers} birthdays={birthdayMap} selected={wide && dayOpen ? selected : null}
+            onToday={goToday} onAdd={() => addNew('events')} wide={wide} onView={setTab}
+          />
+        )}
+        {tab === 'week' && (
+          <WeekView
+            weekStart={weekStart} setWeekStart={setWeekStart} today={today} days={days}
+            recurring={recurring} colorOf={colorOf}
+            onPick={(key, t) => { setWeekPick(true); openDay(key, t) }} onManageRecurring={() => setShowRecurring(true)}
+            shared={visibleShared.filter((e) => isJoined(e, user.uid))} onOpenShared={setOpenShared}
+            wide={wide} onView={setTab}
+          />
+        )}
+        {tab === 'friends' && (
+          <FriendsView user={user} friendCode={friendCode} friends={friends} sharedEvents={sharedEvents}
+            today={today} onOpenEvent={setOpenShared} />
+        )}
+        {tab === 'me' && (
+          <ProfileView
+            user={user} categories={categories} recurring={recurring}
+            birthday={myBirthday} layers={layers} onToggleLayer={toggleLayer}
+            onShortcuts={() => setShowShortcuts(true)}
+            onManageCategories={() => setShowCategories(true)}
+            onManageRecurring={() => setShowRecurring(true)}
+          />
+        )}
+      </div>
+      {wide && tab === 'calendar' && dayOpen && renderDay(true)}
+      </div>
+
+      {!wide && (
+      <nav className="bottom-nav" aria-label="메뉴">
+        {NAV.map(([id, d, label]) => [id, <NavIcon key={id} d={d} />, label]).map(([id, icon, label]) => (
+          <button key={id} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined}
+            onClick={() => setTab(id)}>
+            <span className="nav-icon">
+              {icon}
+              {id === 'friends' && pendingCount > 0 && <span className="nav-badge">{pendingCount}</span>}
+            </span>
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+      )}
+
+      {searching && (
+          <SearchModal uid={user.uid} shared={visibleShared} today={today}
+            onClose={() => setSearching(false)}
+            onPick={(key) => { setSearching(false); setTab('calendar'); openDay(key) }} />
+        )}
+        {dayOpen && (wide ? tab === 'week' && weekPick : true) && renderDay(false)}
       {creatingShared && (
         <SharedEventForm user={user} dateKey={creatingShared} friends={friends}
           onClose={() => setCreatingShared(null)}
@@ -265,7 +379,25 @@ function Shell({ user }) {
         <RecurringManager items={recurring} onChange={updateRecurring} onClose={() => setShowRecurring(false)} />
       )}
       {showCategories && <CategoryManager onClose={() => setShowCategories(false)} />}
+      {showShortcuts && <ShortcutHelp onClose={() => setShowShortcuts(false)} />}
     </CategoryProvider>
+  )
+}
+
+const NAV = [
+  ['calendar', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', '캘린더'],
+  ['week', 'M4 4h16v16H4zM4 9h16M9 4v16M14 4v16', '시간표'],
+  ['friends', 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.8c2.1.6 3.5 2.3 3.5 5.2', '친구'],
+  ['me', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5', '내 정보'],
+]
+
+// 월 · 주 보기 전환 (넓은 화면 상단)
+function ViewSwitch({ value, onChange }) {
+  return (
+    <div className="view-switch" role="group" aria-label="보기">
+      <button className={value === 'calendar' ? 'on' : ''} aria-pressed={value === 'calendar'} onClick={() => onChange('calendar')}>월</button>
+      <button className={value === 'week' ? 'on' : ''} aria-pressed={value === 'week'} onClick={() => onChange('week')}>주</button>
+    </div>
   )
 }
 
@@ -339,16 +471,14 @@ function MonthPicker({ cursor, onPick, onClose }) {
 function MonthView({
   cursor, setCursor, cells, days, today, recurring, categories, colorOf,
   hiddenCats, setHiddenCats, onPick, onManageCategories, shared, uid, onDropBlock, onSearch,
+  layers, birthdays, selected, onToday, onAdd, wide, onView,
 }) {
   const { drag, begin, justDragged } = useBlockDrag(onDropBlock)
   const move = (delta) => setCursor(({ year, month }) => {
     const d = new Date(year, month + delta, 1)
     return { year: d.getFullYear(), month: d.getMonth() }
   })
-  const goToday = () => {
-    const d = new Date()
-    setCursor({ year: d.getFullYear(), month: d.getMonth() })
-  }
+  const goToday = onToday
   // 핸드폰: 달력을 옆으로 밀어서 이전/다음 달로
   const swipe = useRef(null)
   const [slide, setSlide] = useState('')
@@ -369,6 +499,7 @@ function MonthView({
   const [picking, setPicking] = useState(false)
   // 카테고리 필터: 숨긴 카테고리의 일정은 달력 칸에서 빼고 보여 줍니다
   const isVisible = (item) => !hiddenCats.includes(item.categoryId || 'none')
+  const isVisibleEvent = (item) => layers.events && isVisible(item)
   const toggleCat = (id) =>
     setHiddenCats((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   // 고정 일정은 '캘린더에 표시'를 켠 것만 월간 화면에 나옵니다
@@ -390,8 +521,14 @@ function MonthView({
           <button className="icon-btn" onClick={() => move(1)} aria-label="다음 달">›</button>
         </div>
         <div className="row-actions">
-          <button className="ghost-btn search-btn" onClick={onSearch} aria-label="검색"><SearchIcon /></button>
-          <button className="ghost-btn" onClick={goToday}>오늘</button>
+          {wide ? (
+            <button className="search-field" onClick={onSearch}><SearchIcon /><span>일정 검색</span><kbd>/</kbd></button>
+          ) : (
+            <button className="ghost-btn search-btn" onClick={onSearch} aria-label="검색"><SearchIcon /></button>
+          )}
+          <button className="ghost-btn" onClick={goToday} title="오늘 (T)">오늘</button>
+          {wide && <ViewSwitch value="calendar" onChange={onView} />}
+          {!wide && <button className="primary-btn add-btn" onClick={onAdd} aria-label="새 일정">+</button>}
         </div>
       </header>
 
@@ -405,10 +542,13 @@ function MonthView({
           onAnimationEnd={() => setSlide('')}>
           {cells.map((d, idx) => {
             const k = toKey(d)
-            if (idx % 7 === 0) week = weekLanes(cells.slice(idx, idx + 7).map(toKey), days, isVisible)
+            if (idx % 7 === 0) week = weekLanes(cells.slice(idx, idx + 7).map(toKey), days, isVisibleEvent)
             const spanSlots = week.slots[idx % 7]
             const day = days[k]
-            const holiday = holidayOn(k)
+            const holiday = layers.holidays ? holidayOn(k) : null
+            const lunar = layers.lunar ? lunarOf(k) : null
+            const showLunar = lunar && (lunar.day === 1 || lunar.day === 15)
+            const bdays = layers.birthdays ? birthdays[k] || [] : []
             const todos = day?.todos || []
             const doneCount = todos.filter((t) => t.done).length
             const skipped = day?.skipRecurring || []
@@ -417,11 +557,13 @@ function MonthView({
               ...(day?.timetable || []),
               ...recurringFor(shownRecurring, k).filter((r) => !skipped.includes(r.id)),
             ].sort((a, b) => a.start.localeCompare(b.start))
-            const together = shared
+            const together = (layers.shared ? shared : [])
               .filter((e) => e.date === k)
               .map((e) => ({ id: e.id, title: e.title, shared: true, invited: myStatus(e, uid) === 'invited', start: e.start }))
-            const singleEvents = (day?.events || []).filter((ev) => !week.groups.has(spanKey(ev)))
-            const bars = [...together, ...singleEvents, ...slots.filter(isVisible)].filter((x) => x.shared || isVisible(x))
+            const singleEvents = layers.events ? (day?.events || []).filter((ev) => !week.groups.has(spanKey(ev))) : []
+            const birthdayBars = bdays.map((b) => ({ id: 'bd-' + b.uid, title: b.me ? '내 생일' : `${b.name} 생일`, birthday: true }))
+            const bars = [...birthdayBars, ...together, ...singleEvents, ...(layers.slots ? slots.filter(isVisible) : [])]
+              .filter((x) => x.shared || x.birthday || isVisible(x))
             const MAX_BARS = 4
             const shownSpans = spanSlots.slice(0, MAX_BARS)
             const room = MAX_BARS - shownSpans.length
@@ -430,6 +572,7 @@ function MonthView({
               'cell',
               d.getMonth() !== cursor.month && 'other',
               k === today && 'today',
+              k === selected && 'selected',
               (d.getDay() === 0 || holiday) && 'sun',
               d.getDay() === 6 && 'sat',
             ].filter(Boolean).join(' ')
@@ -438,7 +581,9 @@ function MonthView({
                 onClick={() => { if (!justDragged.current) onPick(k) }}>
                 <div className="cell-head">
                   <span className="date-num">{d.getDate()}</span>
-                  <span className="holiday-label">{holiday ? holiday[0] : '\u00a0'}</span>
+                  {holiday || !showLunar
+                    ? <span className="holiday-label">{holiday ? holiday[0] : '\u00a0'}</span>
+                    : <span className="holiday-label lunar-label">{lunarLabel(lunar)}</span>}
                 </div>
                 <div className="chips">
                   {shownSpans.map((x, lane) => {
@@ -458,6 +603,7 @@ function MonthView({
                     )
                   })}
                   {bars.slice(0, room).map((item) => {
+                    if (item.birthday) return <span key={item.id} className="chip birthday">{item.title}</span>
                     const c = item.shared ? SHARED_COLOR : colorOf(item)
                     // 끌어 옮길 수 있는 것: 내 일정과 시간표 (친구 약속, 고정 일정은 제외)
                     const kind = item.shared || item.weekdays ? null
@@ -471,7 +617,7 @@ function MonthView({
                   })}
                   {hiddenCount > 0 && <span className="more">+{hiddenCount}</span>}
                 </div>
-                {todos.length > 0 && (
+                {layers.todos && todos.length > 0 && (
                   <div className="meta">
                     <span className={doneCount === todos.length ? 'done' : ''}>✓ {doneCount}/{todos.length}</span>
                   </div>
@@ -494,6 +640,7 @@ const WEEK_ORDER = ['월', '화', '수', '목', '금', '토', '일']
 
 function WeekView({
   weekStart, setWeekStart, today, days, recurring, colorOf, onPick, onManageRecurring, shared, onOpenShared,
+  wide, onView,
 }) {
   const keys = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
   const thisWeek = mondayOf(today) === weekStart
@@ -533,6 +680,7 @@ function WeekView({
         <div className="row-actions">
           {!thisWeek && <button className="ghost-btn" onClick={() => setWeekStart(mondayOf(today))}>이번 주</button>}
           <button className="ghost-btn" onClick={onManageRecurring}>고정 일정</button>
+          {wide && <ViewSwitch value="week" onChange={onView} />}
         </div>
       </header>
 
@@ -604,7 +752,9 @@ function WeekView({
   )
 }
 
-function ProfileView({ user, categories, recurring, onManageCategories, onManageRecurring }) {
+function ProfileView({
+  user, categories, recurring, onManageCategories, onManageRecurring, birthday, layers, onToggleLayer, onShortcuts,
+}) {
   return (
     <div className="profile">
       <section className="profile-card">
@@ -642,8 +792,26 @@ function ProfileView({ user, categories, recurring, onManageCategories, onManage
           </div>
           <span className="chev">›</span>
         </button>
+        <BirthdayRow uid={user.uid} birthday={birthday} />
         <InstallRow />
         {!user.demo && <ImportRow uid={user.uid} />}
+      </section>
+
+      <section className="settings">
+        <div className="setting-row column">
+          <div>
+            <strong>캘린더에 표시</strong>
+            <p className="muted small">끈 항목은 달력 칸에서 숨겨요. 이 기기에만 적용돼요.</p>
+          </div>
+          <LayerToggles layers={layers} onToggle={onToggleLayer} />
+        </div>
+        <button className="setting-row link shortcut-row" onClick={onShortcuts}>
+          <div>
+            <strong>키보드 단축키</strong>
+            <p className="muted small">PC에서 T 오늘, N 새 일정, / 검색</p>
+          </div>
+          <span className="chev">›</span>
+        </button>
       </section>
 
       <button className="logout-btn" onClick={logout}>로그아웃</button>
@@ -655,6 +823,66 @@ function ProfileView({ user, categories, recurring, onManageCategories, onManage
         <p className="muted small">문의: <a href="mailto:hunny.mustard.c@gmail.com">hunny.mustard.c@gmail.com</a></p>
       </footer>
     </div>
+  )
+}
+
+// 내 생일: 양력 · 음력으로 저장하고, 친구로 수락한 사람에게만 보여요
+function BirthdayRow({ uid, birthday }) {
+  const [editing, setEditing] = useState(false)
+  const [form, setForm] = useState({ month: 1, day: 1, lunar: false })
+  const [status, setStatus] = useState('')
+  const start = () => {
+    setForm(birthday || { month: 1, day: 1, lunar: false })
+    setStatus('')
+    setEditing(true)
+  }
+  const save = async (value) => {
+    try {
+      await saveMyBirthday(uid, value)
+      setEditing(false)
+      setStatus(value ? '저장했어요' : '지웠어요')
+    } catch (e) {
+      setStatus('저장하지 못했어요: ' + e.message)
+    }
+  }
+  const maxDay = form.lunar ? 30 : new Date(2024, form.month, 0).getDate()
+  if (!editing) {
+    return (
+      <button className="setting-row link" onClick={start}>
+        <div>
+          <strong>내 생일</strong>
+          <p className="muted small">
+            {birthday ? `${birthdayText(birthday)} · 친구 캘린더에 표시돼요` : '등록하면 친구 캘린더에 생일이 표시돼요'}
+            {status && ` · ${status}`}
+          </p>
+        </div>
+        <span className="chev">›</span>
+      </button>
+    )
+  }
+  return (
+    <form className="setting-row birthday-form" onSubmit={(e) => { e.preventDefault(); save({ ...form, day: Math.min(form.day, maxDay) }) }}>
+      <strong>내 생일</strong>
+      <div className="birthday-inputs">
+        <div className="seg" role="group" aria-label="양력 음력">
+          <button type="button" className={!form.lunar ? 'on' : ''} aria-pressed={!form.lunar} onClick={() => setForm({ ...form, lunar: false })}>양력</button>
+          <button type="button" className={form.lunar ? 'on' : ''} aria-pressed={form.lunar} onClick={() => setForm({ ...form, lunar: true })}>음력</button>
+        </div>
+        <select id="bday-month" aria-label="월" value={form.month} onChange={(e) => setForm({ ...form, month: Number(e.target.value) })}>
+          {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}월</option>)}
+        </select>
+        <select id="bday-day" aria-label="일" value={Math.min(form.day, maxDay)} onChange={(e) => setForm({ ...form, day: Number(e.target.value) })}>
+          {Array.from({ length: maxDay }, (_, i) => <option key={i} value={i + 1}>{i + 1}일</option>)}
+        </select>
+      </div>
+      <p className="muted small">친구로 수락한 사람에게만 월 · 일이 보여요. 태어난 해는 받지 않아요.</p>
+      <div className="row-actions">
+        {birthday && <button type="button" className="ghost-btn danger-text" onClick={() => save(null)}>생일 지우기</button>}
+        <button type="button" className="ghost-btn" onClick={() => setEditing(false)}>취소</button>
+        <button className="primary-btn">저장</button>
+      </div>
+      {status && <p className="small" role="status">{status}</p>}
+    </form>
   )
 }
 
@@ -681,7 +909,7 @@ function DeleteAccount({ user }) {
     <section className="delete-account" aria-labelledby="del-title">
       <h3 id="del-title">계정을 삭제할까요?</h3>
       <p className="small">
-        내 일정, 할 일, 시간표, 카테고리, 고정 일정, 프로필, 친구 목록, 내가 만든 함께하는 일정과 그 채팅이 모두 지워지고 되돌릴 수 없어요.
+        내 일정, 할 일, 시간표, 카테고리, 고정 일정, 프로필, 생일, 친구 목록, 내가 만든 함께하는 일정과 그 채팅이 모두 지워지고 되돌릴 수 없어요.
         다른 사람이 만든 일정에서는 빠지고, 거기에 남긴 내 채팅은 지워져요.
       </p>
       <label className="small" htmlFor="del-confirm">확인을 위해 <b>삭제</b>라고 입력하세요.</label>
