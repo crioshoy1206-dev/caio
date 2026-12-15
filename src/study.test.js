@@ -1,6 +1,6 @@
 // node src/study.test.js
 import assert from 'node:assert/strict'
-import { addMin, doneMin, elapsedMin, hm, plannedMin, studyIdOf, upcoming, withStudy } from './study.js'
+import { short, addMin, doneMin, elapsedMin, hm, plannedMin, studyIdOf, upcoming, withStudy } from './study.js'
 
 const base = [{ id: 'a', name: '학교' }]
 assert.equal(studyIdOf(withStudy(base)), 'study')
@@ -19,10 +19,15 @@ assert.equal(plannedMin(day, rec, 's'), 210)
 assert.equal(plannedMin({}, [], 's'), 0)
 assert.equal(doneMin(day, 's'), 30)
 assert.equal(doneMin({ ...day, todos: addMin(day.todos, 't2', 15) }, 's'), 45)
-assert.equal(elapsedMin({ startedAt: 0 }, 59_999), 0)
-assert.equal(elapsedMin({ startedAt: 0 }, 125_000), 2)
+assert.equal(elapsedMin({ startedAt: 0 }, 30_000), 0.5) // 1분 미만도 기록
+assert.equal(elapsedMin({ startedAt: 0 }, 125_000), 125 / 60)
+assert.equal(elapsedMin({ startedAt: 10 }, 0), 0)
+assert.equal(hm(125 / 60 + 0.5), '0:03')
 assert.equal(hm(0), '0:00')
 assert.equal(hm(125), '2:05')
 assert.deepEqual(upcoming([{ date: '2027-02-01' }, { date: '2026-12-01' }, { date: '2027-01-26' }], '2026-12-16').map((d) => d.date),
   ['2027-01-26', '2027-02-01'])
+assert.equal(short(5 / 60), '5초')
+assert.equal(short(0), '0:00')
+assert.equal(short(61 / 60), '0:01')
 console.log('study ok')

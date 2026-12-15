@@ -23,11 +23,16 @@ export function plannedMin(day, recurringToday, studyId) {
 export const doneMin = (day, studyId) =>
   (day.todos || []).filter((t) => t.categoryId === studyId).reduce((s, t) => s + (t.min || 0), 0)
 
-// 타이머 기록: 시작 시각부터 지금까지를 분으로 (1분 미만은 버림)
-export const elapsedMin = (timer, now = Date.now()) => Math.max(0, Math.floor((now - timer.startedAt) / 60000))
+// 타이머 기록: 시작 시각부터 지금까지를 초 단위까지 분으로 (1분 미만도 버리지 않음)
+export const elapsedMin = (timer, now = Date.now()) => Math.max(0, Math.round((now - timer.startedAt) / 1000)) / 60
 export const addMin = (todos, id, min) => todos.map((t) => (t.id === id ? { ...t, min: (t.min || 0) + min } : t))
 
-export const hm = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`
+// 1분이 안 되면 초로 보여 줘서 기록이 안 된 것처럼 보이지 않게 합니다
+export const short = (min) => (min > 0 && min < 1 ? `${Math.round(min * 60)}초` : hm(min))
+export const hm = (min) => {
+  const m = Math.round(min)
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
+}
 
 // 가장 가까운 순으로, 지난 D-day는 뺍니다
 export const upcoming = (ddays, today) =>

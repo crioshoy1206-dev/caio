@@ -4,7 +4,7 @@ import { CategoryPicker, CategoryTag, newId, useCategories } from './categories.
 import TimeSelect from './TimeSelect.jsx'
 import { spanKey, timedSlots } from './events.js'
 import { useReorder } from './drag.js'
-import { hm } from './study.js'
+import { hm, short } from './study.js'
 
 export default function DayPanel({
   dateKey, day, recurring, holiday, onChange, onManageRecurring, onClose, onMove, initialTab = 'events',
@@ -273,7 +273,7 @@ export function Todos({ items, onChange, dateKey, studyId, study, only = false }
               <span>{t.text}</span>
             </label>
             {t.categoryId === studyId && (
-              <span className="study-min">{running(t) ? '공부 중' : hm(t.min || 0)}</span>
+              <span className="study-min">{running(t) ? '공부 중' : short(t.min || 0)}</span>
             )}
             {study && !t.done && (
               <button className="link-btn later" onClick={() => study.postpone(dateKey, t)}>내일로</button>
