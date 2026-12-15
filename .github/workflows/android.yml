@@ -1,0 +1,28 @@
+# 안드로이드 APK 빌드: 푸시할 때마다 디버그 APK를 만들어 GitHub 릴리스(미리보기)에 올립니다
+name: Android APK
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      - name: 릴리스에 APK 올리기
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk caio.apk
+          gh release create "apk-${{ github.run_number }}" caio.apk --prerelease \
+            --target "${{ github.sha }}" --title "CAIO APK #${{ github.run_number }}" --notes "${{ github.ref_name }} @ ${{ github.sha }}"
