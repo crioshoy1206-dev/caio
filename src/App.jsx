@@ -8,6 +8,7 @@ import {
 import { holidayOn } from './holidays.js'
 import DayPanel from './DayPanel.jsx'
 import RecurringManager from './RecurringManager.jsx'
+import { watchReminders } from './reminders.js'
 import { CategoryManager, CategoryProvider, DEFAULT_CATEGORIES, textOn } from './categories.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
 import InstallRow from './InstallRow.jsx'
@@ -117,6 +118,7 @@ function Shell({ user }) {
     [user.uid, weekStart, weekTo],
   )
   useEffect(() => watchSetting(user.uid, 'recurring', [], setRecurring), [user.uid])
+  useEffect(() => watchReminders(user.uid), [user.uid])
   useEffect(() => {
     ensureProfile(user).then((p) => setFriendCode(p.friendCode)).catch(() => {})
   }, [user])

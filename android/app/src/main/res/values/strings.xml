@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CAIO</string>
+    <string name="title_activity_main">CAIO</string>
+    <string name="package_name">com.caio.calendar</string>
+    <string name="custom_url_scheme">com.caio.calendar</string>
+</resources>
