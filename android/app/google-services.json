@@ -1,0 +1,32 @@
+{
+  "project_info": {
+    "project_number": "86294605271",
+    "project_id": "my-calendar-yj-2026",
+    "storage_bucket": "my-calendar-yj-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:86294605271:android:4ff129e2d0b26d1f686f92",
+        "android_client_info": { "package_name": "com.caio.calendar" }
+      },
+      "oauth_client": [
+        {
+          "client_id": "86294605271-6lq3ake5n10vr113g602inf0dig68dn2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": { "package_name": "com.caio.calendar", "certificate_hash": "4ec45385aeb467f4c515328b5726e6cc919e1c7a" }
+        },
+        { "client_id": "86294605271-ggnspcqa8b0ucjrkc6ue79ttonpq50hj.apps.googleusercontent.com", "client_type": 3 }
+      ],
+      "api_key": [{ "current_key": "AIzaSyCUyl3JEYcW_ydvgcdaGHRpPGY1YKDHntw" }],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            { "client_id": "86294605271-ggnspcqa8b0ucjrkc6ue79ttonpq50hj.apps.googleusercontent.com", "client_type": 3 }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

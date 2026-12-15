@@ -1,8 +1,10 @@
 // 저장소: Firebase 설정이 있으면 구글 로그인 + Firestore, 없으면 브라우저에만 저장하는 체험 모드.
 import { initializeApp } from 'firebase/app'
 import {
-  getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut,
+  getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut,
 } from 'firebase/auth'
+import { Capacitor } from '@capacitor/core'
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication'
 import {
   getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, where, documentId,
   getDoc, getDocs, writeBatch,
@@ -77,8 +79,16 @@ export async function login() {
     window.dispatchEvent(new Event('demo-auth'))
     return
   }
-  await signInWithPopup(auth, new GoogleAuthProvider())
+  if (isApp) await signInWithCredential(auth, await googleCredential())
+  else await signInWithPopup(auth, new GoogleAuthProvider())
 }
+
+// 안드로이드 앱의 WebView에서는 구글 로그인 팝업이 막혀서, 기기 계정으로 받은 토큰으로 로그인합니다
+export async function googleCredential() {
+  const { credential } = await FirebaseAuthentication.signInWithGoogle()
+  return GoogleAuthProvider.credential(credential.idToken)
+}
+export const isApp = Capacitor.isNativePlatform()
 
 export async function logout() {
   if (!hasFirebase) {
@@ -86,6 +96,7 @@ export async function logout() {
     window.dispatchEvent(new Event('demo-auth'))
     return
   }
+  if (isApp) await FirebaseAuthentication.signOut()
   await signOut(auth)
 }
 

@@ -1,0 +1,11 @@
+{
+  "appId": "com.caio.calendar",
+  "appName": "CAIO",
+  "webDir": "dist",
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com"]
+    }
+  }
+}
