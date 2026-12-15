@@ -235,6 +235,36 @@ function Shell({ user }) {
     window.addEventListener('keydown', fn)
     return () => window.removeEventListener('keydown', fn)
   }, [])
+  // 뒤로가기(안드로이드 버튼 · 스와이프): 앱을 나가기 전에 열린 창을 닫고, 다른 탭이면 캘린더로 돌아옵니다
+  const dayShown = !!dayOpen && (wide ? (tab === 'week' ? weekPick : tab === 'calendar') : true)
+  const canBack = !!(showShortcuts || showCategories || showRecurring || openShared || creatingShared
+    || dayShown || searching || tab !== 'calendar')
+  const backRef = useRef()
+  backRef.current = () => {
+    if (showShortcuts) setShowShortcuts(false)
+    else if (showCategories) setShowCategories(false)
+    else if (showRecurring) setShowRecurring(false)
+    else if (openShared) setOpenShared(null)
+    else if (creatingShared) setCreatingShared(null)
+    else if (dayShown) closeDay()
+    else if (searching) setSearching(false)
+    else if (tab !== 'calendar') setTab('calendar')
+  }
+  // 되돌릴 것이 있는 동안에만 기록 한 칸을 끼워 둡니다 (× 로 닫아 필요 없어지면 그 칸을 걷어 냄)
+  const unguarding = useRef(false)
+  useEffect(() => {
+    const guarded = history.state?.caioBack
+    if (canBack && !guarded) history.pushState({ caioBack: true }, '')
+    else if (!canBack && guarded && !unguarding.current) { unguarding.current = true; history.back() }
+  })
+  useEffect(() => {
+    const fn = () => {
+      if (unguarding.current) unguarding.current = false // 우리가 걷어 낸 칸: 아무것도 닫지 않음
+      else backRef.current()
+    }
+    window.addEventListener('popstate', fn)
+    return () => window.removeEventListener('popstate', fn)
+  }, [])
   // 달력에서 블록을 다른 날짜로 끌어 놓았을 때
   const dropBlock = ({ kind, item, key, grab }, target) => {
     const delta = daysBetween(grab || key, target)
@@ -662,7 +692,7 @@ function WeekView({
   const all = keys.flatMap(slotsOf)
   const startHour = Math.min(8, ...all.map((x) => Math.floor(toMinutes(x.start) / 60)))
   const endHour = Math.max(18, ...all.map((x) => Math.ceil(toMinutes(x.end) / 60)))
-  const HOUR = 52
+  const HOUR = 44
   const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i)
   // 시간을 정한 일정은 아래 시간표에 나오므로 위 '일정' 줄에는 시간 없는 것만
   const untimed = (k) => (days[k]?.events || []).filter((ev) => !ev.startTime)

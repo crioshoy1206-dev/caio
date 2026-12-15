@@ -1,8 +1,9 @@
 import { createContext, useContext, useState } from 'react'
 
+// 색상환 순서, 서로 헷갈리는 비슷한 색은 두지 않음 (COLORS[5]=청록이 새 카테고리 기본값)
 export const COLORS = [
-  '#4f6bed', '#e5484d', '#30a46c', '#f5a524', '#8e4ec6',
-  '#12a594', '#e93d82', '#0090ff', '#f76b15', '#6e7781',
+  '#e5484d', '#f76b15', '#f5a524', '#8ab51e', '#30a46c', '#12a594', '#0090ff',
+  '#4f6bed', '#8e4ec6', '#e93d82', '#9b2c4a', '#2f3f8f', '#a0705a', '#6e7781',
 ]
 export const newId = () => Math.random().toString(36).slice(2, 10)
 
