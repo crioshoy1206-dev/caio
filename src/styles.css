@@ -863,6 +863,55 @@ kbd {
 }
 @media (hover: none) { .shortcut-row { display: none; } }
 
+/* 공부 탭 */
+.bottom-nav { grid-template-columns: repeat(5, 1fr); }
+.study { display: flex; flex-direction: column; gap: 12px; max-width: 560px; margin: 0 auto; }
+.study-head { display: flex; justify-content: space-between; align-items: baseline; }
+.study-head h2 { margin: 0; font-size: 22px; }
+.study .card { background: var(--surface); padding: 14px 16px; }
+.study .card .tab-body { padding: 0; }
+.study-h { margin: 0 0 10px; font-size: 15px; display: flex; justify-content: space-between; }
+.study-total { color: #30a46c; }
+.study-sum .bar, .week-bars .wb { height: 8px; background: var(--line); border-radius: 9px; overflow: hidden; margin: 8px 0 6px; }
+.study-sum .bar div { height: 100%; background: #30a46c; }
+.study-sum p, .study .card > p { margin: 0; }
+.ddays { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.dday-card {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--sun) var(--tint), var(--surface));
+}
+.dday-card > div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.dday-num { font-size: 26px; font-weight: 800; color: var(--sun); font-variant-numeric: tabular-nums; }
+.dday-form { width: 100%; }
+.week-bars { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.week-bars li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.week-bars li.today { font-weight: 700; }
+.week-bars .wb { flex: 1; margin: 0; height: 12px; position: relative; background: none; }
+.week-bars .wb i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+.week-bars .wb .plan { background: color-mix(in srgb, #30a46c 22%, var(--surface)); }
+.week-bars .wb .done { background: #30a46c; }
+.wb-num { width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.study-toggle { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 0 12px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.study-toggle.on { background: #30a46c; border-color: #30a46c; color: #fff; font-weight: 600; }
+.study-min { font-size: 12px; color: #30a46c; font-variant-numeric: tabular-nums; margin: 0 6px; white-space: nowrap; }
+.todo .later { font-size: 12px; margin-right: 4px; white-space: nowrap; }
+.play-btn {
+  width: 30px; height: 30px; flex: none; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--surface); font-size: 11px; display: grid; place-items: center; margin-right: 4px;
+}
+.play-btn.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.timer-bar {
+  position: fixed; z-index: 6; left: 10px; right: 10px; bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px;
+  background: #1d2130; color: #fff; font-size: 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+}
+.shell.wide ~ .timer-bar { left: auto; right: 20px; bottom: 20px; width: 340px; }
+.timer-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5d5d; flex: none; }
+.timer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timer-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-stop { width: 28px; height: 28px; border: none; border-radius: 6px; background: #fff; color: #1d2130; font-size: 11px; }
+body:has(.timer-bar) .app { padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+
 /* ───────── 꾸밈 테마: 레트로 · 노트 · 모더니즘 (모두 밝은 바탕, 시스템 다크 설정보다 우선) ───────── */
 :root[data-theme="retro"], :root[data-theme="note"], :root[data-theme="modern"] { color-scheme: light; --ink: 72%; --tint: 18%; }
 

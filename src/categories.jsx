@@ -98,12 +98,14 @@ export function CategoryManager({ onClose }) {
   const submit = (e) => {
     e.preventDefault()
     if (!name.trim()) return
-    if (editing) setCategories(categories.map((c) => (c.id === editing ? { ...c, name: name.trim(), color } : c)))
+    // 공부 카테고리(fixed)는 이름을 바꾸거나 지울 수 없고 색만 바꿉니다
+    if (editing) setCategories(categories.map((c) => (c.id === editing ? { ...c, name: c.fixed ? c.name : name.trim(), color } : c)))
     else setCategories([...categories, { id: newId(), name: name.trim(), color }])
     setName('')
     setEditing(null)
   }
   const edit = (c) => { setName(c.name); setColor(c.color); setEditing(c.id) }
+  const lockedName = !!categories.find((c) => c.id === editing)?.fixed
   const remove = (id) => {
     if (confirmId !== id) return setConfirmId(id)
     setConfirmId(null)
@@ -122,7 +124,8 @@ export function CategoryManager({ onClose }) {
           <button className="del big" onClick={onClose} aria-label="닫기">×</button>
         </div>
         <form className="form" onSubmit={submit}>
-          <input placeholder="카테고리 이름 (예: 동아리, 학원)" value={name} onChange={(e) => setName(e.target.value)} />
+          <input placeholder="카테고리 이름 (예: 동아리, 학원)" value={name} onChange={(e) => setName(e.target.value)}
+            disabled={lockedName} aria-label="카테고리 이름" />
           <div className="row">
             <ColorSwatches value={color} onChange={setColor} />
           </div>
@@ -137,7 +140,7 @@ export function CategoryManager({ onClose }) {
               <button className="cat-row-main" onClick={() => edit(c)}>
                 <i />{c.name}
               </button>
-              {confirmId === c.id
+              {c.fixed ? <span className="muted small">기본</span> : confirmId === c.id
                 ? <button className="danger-btn" onClick={() => remove(c.id)}>삭제</button>
                 : <button className="del" aria-label="삭제" onClick={() => remove(c.id)}>×</button>}
             </li>
