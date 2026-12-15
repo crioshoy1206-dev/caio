@@ -1,0 +1,34 @@
+// 공부 탭 계산: 저장소를 건드리지 않는 순수 함수만 둡니다 (study.test.js에서 점검)
+import { toMinutes } from './date.js'
+
+export const STUDY = { id: 'study', name: '공부', color: '#30a46c', fixed: true }
+
+// 공부 카테고리는 모두에게 하나씩 고정. 이미 '공부'라는 카테고리가 있으면 그것을 고정으로 바꿔 기존 블록을 잇습니다
+export function withStudy(categories) {
+  if (categories.some((c) => c.fixed)) return categories
+  const i = categories.findIndex((c) => c.name.trim() === '공부')
+  if (i < 0) return [...categories, STUDY]
+  return categories.map((c, j) => (j === i ? { ...c, name: '공부', fixed: true } : c))
+}
+export const studyIdOf = (categories) => categories.find((c) => c.fixed)?.id
+
+// 계획: 그날 시간표(직접 넣은 것 + 건너뛰지 않은 고정 일정) 중 공부 블록 길이의 합
+export function plannedMin(day, recurringToday, studyId) {
+  const skipped = day.skipRecurring || []
+  const blocks = [...(day.timetable || []), ...recurringToday.filter((r) => !skipped.includes(r.id))]
+  return blocks.filter((b) => b.categoryId === studyId)
+    .reduce((s, b) => s + Math.max(0, toMinutes(b.end) - toMinutes(b.start)), 0)
+}
+// 실행: 공부 할 일에 기록된 분의 합
+export const doneMin = (day, studyId) =>
+  (day.todos || []).filter((t) => t.categoryId === studyId).reduce((s, t) => s + (t.min || 0), 0)
+
+// 타이머 기록: 시작 시각부터 지금까지를 분으로 (1분 미만은 버림)
+export const elapsedMin = (timer, now = Date.now()) => Math.max(0, Math.floor((now - timer.startedAt) / 60000))
+export const addMin = (todos, id, min) => todos.map((t) => (t.id === id ? { ...t, min: (t.min || 0) + min } : t))
+
+export const hm = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`
+
+// 가장 가까운 순으로, 지난 D-day는 뺍니다
+export const upcoming = (ddays, today) =>
+  ddays.filter((d) => d.date >= today).sort((a, b) => a.date.localeCompare(b.date))

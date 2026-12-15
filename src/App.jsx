@@ -22,6 +22,8 @@ import { lunarLabel, lunarOf } from './lunar.js'
 import { birthdaysBetween, birthdayText, loadFriendBirthdays, saveMyBirthday, watchMyBirthday } from './birthdays.js'
 import { FriendsView, SHARED_COLOR, SharedEventForm, SharedEventModal } from './Social.jsx'
 import { ensureProfile, isJoined, myStatus, watchFriends, watchSharedEvents } from './social.js'
+import { StudyView, TimerBar, useStudy } from './Study.jsx'
+import { studyIdOf, withStudy } from './study.js'
 
 export default function App() {
   const [user, setUser] = useState(undefined)
@@ -84,7 +86,7 @@ function Shell({ user }) {
   const [days, setDays] = useState({})
   const [recurring, setRecurring] = useState([])
   const [showRecurring, setShowRecurring] = useState(false)
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES)
+  const [categories, setCategories] = useState(() => withStudy(DEFAULT_CATEGORIES))
   const [showCategories, setShowCategories] = useState(false)
   const [hiddenCats, setHiddenCats] = useState([])
   const [friendCode, setFriendCode] = useState('')
@@ -146,7 +148,9 @@ function Shell({ user }) {
   const pendingCount = friends.filter((f) => f.status === 'pending' && f.incoming).length +
     sharedEvents.filter((e) => myStatus(e, user.uid) === 'invited').length
   const openSharedEvent = sharedEvents.find((e) => e.id === openShared)
-  useEffect(() => watchSetting(user.uid, 'categories', DEFAULT_CATEGORIES, setCategories), [user.uid])
+  useEffect(() => watchSetting(user.uid, 'categories', DEFAULT_CATEGORIES, (list) => setCategories(withStudy(list))), [user.uid])
+  const studyId = studyIdOf(categories)
+  const study = useStudy(user.uid)
   useEffect(() => {
     runPendingImport(user.uid).catch((e) => console.error('가져오기 실패', e))
     // 사이트에 올려 둔 내 몫의 가져오기 파일이 있으면 합칩니다 (같은 id는 다시 넣지 않음)
@@ -163,7 +167,8 @@ function Shell({ user }) {
     setRecurring(items)
     saveSetting(user.uid, 'recurring', items).catch(saveError)
   }
-  const updateCategories = (items) => {
+  const updateCategories = (list) => {
+    const items = withStudy(list)
     setCategories(items)
     saveSetting(user.uid, 'categories', items).catch(saveError)
   }
@@ -228,7 +233,7 @@ function Shell({ user }) {
       const delta = k === '[' ? -1 : 1
       if (tab === 'week') setWeekStart((w) => addDays(w, delta * 7))
       else moveMonth(delta)
-    } else if (['1', '2', '3', '4'].includes(k)) setTab(['calendar', 'week', 'friends', 'me'][Number(k) - 1])
+    } else if (['1', '2', '3', '4', '5'].includes(k)) setTab(NAV[Number(k) - 1][0])
   }
   useEffect(() => {
     const fn = (e) => keyRef.current(e)
@@ -304,6 +309,8 @@ function Shell({ user }) {
           }}
           onOpenShared={setOpenShared}
           onCreateShared={() => setCreatingShared(selected)}
+          studyId={studyId}
+          study={study}
         />
   )
 
@@ -364,6 +371,9 @@ function Shell({ user }) {
           <FriendsView user={user} friendCode={friendCode} friends={friends} sharedEvents={sharedEvents}
             today={today} onOpenEvent={setOpenShared} />
         )}
+        {tab === 'study' && (
+          <StudyView uid={user.uid} today={today} recurring={recurring} studyId={studyId} study={study} />
+        )}
         {tab === 'me' && (
           <ProfileView
             user={user} categories={categories} recurring={recurring}
@@ -377,6 +387,7 @@ function Shell({ user }) {
       {wide && tab === 'calendar' && dayOpen && renderDay(true)}
       </div>
 
+      {study.timer && <TimerBar timer={study.timer} onStop={study.stop} />}
       {!wide && (
       <nav className="bottom-nav" aria-label="메뉴">
         {NAV.map(([id, d, label]) => [id, <NavIcon key={id} d={d} />, label]).map(([id, icon, label]) => (
@@ -420,6 +431,7 @@ const NAV = [
   ['calendar', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', '캘린더'],
   ['week', 'M4 4h16v16H4zM4 9h16M9 4v16M14 4v16', '시간표'],
   ['friends', 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.8c2.1.6 3.5 2.3 3.5 5.2', '친구'],
+  ['study', 'M4 5.5C6.5 4 9.5 4 12 5.5v14c-2.5-1.5-5.5-1.5-8 0zM12 5.5c2.5-1.5 5.5-1.5 8 0v14c-2.5-1.5-5.5-1.5-8 0z', '공부'],
   ['me', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5', '내 정보'],
 ]
 

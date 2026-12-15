@@ -4,11 +4,12 @@ import { CategoryPicker, CategoryTag, newId, useCategories } from './categories.
 import TimeSelect from './TimeSelect.jsx'
 import { spanKey, timedSlots } from './events.js'
 import { useReorder } from './drag.js'
+import { hm } from './study.js'
 
 export default function DayPanel({
   dateKey, day, recurring, holiday, onChange, onManageRecurring, onClose, onMove, initialTab = 'events',
   shared = [], uid, onOpenShared, onCreateShared, onSaveEvent, getRange,
-  docked = false, autoAdd = false, lunar = '', birthdays = [],
+  docked = false, autoAdd = false, lunar = '', birthdays = [], studyId, study,
 }) {
   const [tab, setTab] = useState(initialTab)
 
@@ -96,7 +97,8 @@ export default function DayPanel({
         </>
       )}
       {tab === 'todos' && (
-        <Todos items={day.todos} onChange={(todos) => onChange({ ...day, todos })} />
+        <Todos items={day.todos} onChange={(todos) => onChange({ ...day, todos })}
+          dateKey={dateKey} studyId={studyId} study={study} />
       )}
       {tab === 'timetable' && (
         <Timetable
@@ -231,36 +233,54 @@ function Events({ dateKey, items, onChange, onCreateShared, hasShared, onSaveEve
   )
 }
 
-function Todos({ items, onChange }) {
+// only: 공부 탭에서 쓸 때 공부 할 일만 보여 주고 새 할 일도 공부로 넣습니다 (저장은 그날 전체 목록으로)
+export function Todos({ items, onChange, dateKey, studyId, study, only = false }) {
   const [text, setText] = useState('')
+  const [isStudy, setIsStudy] = useState(only)
   const submit = (e) => {
     e.preventDefault()
     if (!text.trim()) return
-    onChange([...items, { id: newId(), text: text.trim(), done: false }])
+    onChange([...items, { id: newId(), text: text.trim(), done: false, ...(isStudy && studyId ? { categoryId: studyId } : {}) }])
     setText('')
   }
-  const done = items.filter((t) => t.done).length
+  const shown = only ? items.filter((t) => t.categoryId === studyId) : items
+  const done = shown.filter((t) => t.done).length
+  const studyMin = items.filter((t) => t.categoryId === studyId).reduce((s, t) => s + (t.min || 0), 0)
+  const running = (t) => study?.timer?.date === dateKey && study.timer.todoId === t.id
   return (
     <div className="tab-body">
       <form className="form inline" onSubmit={submit}>
-        <input placeholder="해야 할 일 입력 후 Enter" value={text} onChange={(e) => setText(e.target.value)} />
+        <input placeholder={only ? '공부할 일 입력 후 Enter' : '해야 할 일 입력 후 Enter'} value={text} onChange={(e) => setText(e.target.value)} />
+        {!only && studyId && (
+          <button type="button" className={isStudy ? 'study-toggle on' : 'study-toggle'} aria-pressed={isStudy}
+            onClick={() => setIsStudy((v) => !v)}>공부</button>
+        )}
         <button className="primary-btn">추가</button>
       </form>
-      {items.length > 0 && (
+      {shown.length > 0 && (
         <div className="progress">
-          <div className="bar"><div style={{ width: `${(done / items.length) * 100}%` }} /></div>
-          <span>{done}/{items.length} 완료</span>
+          <div className="bar"><div style={{ width: `${(done / shown.length) * 100}%` }} /></div>
+          <span>{done}/{shown.length} 완료{studyMin > 0 && ` · 공부 ${hm(studyMin)}`}</span>
         </div>
       )}
-      {items.length === 0 && <p className="empty">할 일을 추가해 보세요.</p>}
+      {shown.length === 0 && <p className="empty">{only ? '공부할 일을 추가하고 ▶로 시간을 재 보세요.' : '할 일을 추가해 보세요.'}</p>}
       <ul className="list">
-        {items.map((t) => (
+        {shown.map((t) => (
           <li key={t.id} className={t.done ? 'todo done' : 'todo'}>
             <label>
               <input type="checkbox" checked={t.done}
                 onChange={() => onChange(items.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))} />
               <span>{t.text}</span>
             </label>
+            {t.categoryId === studyId && (
+              <span className="study-min">{running(t) ? '공부 중' : hm(t.min || 0)}</span>
+            )}
+            {study && !t.done && (
+              <button className="link-btn later" onClick={() => study.postpone(dateKey, t)}>내일로</button>
+            )}
+            {study && t.categoryId === studyId && (running(t)
+              ? <button className="play-btn on" aria-label="공부 끝내기" onClick={study.stop}>■</button>
+              : <button className="play-btn" aria-label={`${t.text} 공부 시작`} onClick={() => study.start(dateKey, t)}>▶</button>)}
             <button className="del" aria-label="삭제" onClick={() => onChange(items.filter((x) => x.id !== t.id))}>×</button>
           </li>
         ))}
