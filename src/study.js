@@ -37,3 +37,8 @@ export const hm = (min) => {
 // 가장 가까운 순으로, 지난 D-day는 뺍니다
 export const upcoming = (ddays, today) =>
   ddays.filter((d) => d.date >= today).sort((a, b) => a.date.localeCompare(b.date))
+
+// 가져오기 파일의 todos: [{ id, date, text, categoryId? }] → 잘못된 항목은 버리고, 카테고리를 안 주면 공부
+export const importTodos = (todos) => (Array.isArray(todos) ? todos : [])
+  .filter((t) => t?.id && typeof t.text === 'string' && t.text.trim() && /^\d{4}-\d{2}-\d{2}$/.test(t.date || ''))
+  .map((t) => ({ date: t.date, id: String(t.id), text: t.text.trim().slice(0, 200), done: false, categoryId: t.categoryId || STUDY.id }))

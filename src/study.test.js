@@ -1,6 +1,6 @@
 // node src/study.test.js
 import assert from 'node:assert/strict'
-import { short, addMin, doneMin, elapsedMin, hm, plannedMin, studyIdOf, upcoming, withStudy } from './study.js'
+import { importTodos, short, addMin, doneMin, elapsedMin, hm, plannedMin, studyIdOf, upcoming, withStudy } from './study.js'
 
 const base = [{ id: 'a', name: '학교' }]
 assert.equal(studyIdOf(withStudy(base)), 'study')
@@ -30,4 +30,15 @@ assert.deepEqual(upcoming([{ date: '2027-02-01' }, { date: '2026-12-01' }, { dat
 assert.equal(short(5 / 60), '5초')
 assert.equal(short(0), '0:00')
 assert.equal(short(61 / 60), '0:01')
+assert.deepEqual(importTodos([
+  { id: 'p1', date: '2027-01-15', text: ' 미적분 1단원 ' },
+  { id: 'p2', date: '2027-1-5', text: '날짜 형식 틀림' },
+  { date: '2027-01-15', text: 'id 없음' },
+  { id: 'p3', date: '2027-01-16', text: '' },
+  { id: 'p4', date: '2027-01-16', text: '선형대수', categoryId: 'etc' },
+]), [
+  { date: '2027-01-15', id: 'p1', text: '미적분 1단원', done: false, categoryId: 'study' },
+  { date: '2027-01-16', id: 'p4', text: '선형대수', done: false, categoryId: 'etc' },
+])
+assert.deepEqual(importTodos(undefined), [])
 console.log('study ok')
