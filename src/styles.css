@@ -862,3 +862,62 @@ kbd {
   .search-field span { display: none; }
 }
 @media (hover: none) { .shortcut-row { display: none; } }
+
+/* ───────── 꾸밈 테마: 레트로 · 노트 · 모더니즘 (모두 밝은 바탕, 시스템 다크 설정보다 우선) ───────── */
+:root[data-theme="retro"], :root[data-theme="note"], :root[data-theme="modern"] { color-scheme: light; --ink: 72%; --tint: 18%; }
+
+/* 레트로: 신문 만화 느낌, 크림 종이 + 남색 굵은 선 + 노랑·주황 */
+:root[data-theme="retro"] {
+  --page: #f4ecda; --bg: #ebe1c9; --surface: #fbf6ea; --side: #f4ecda; --text: #1c2747; --muted: #5d6276;
+  --line: #1c2747; --accent: #f2b705; --accent-soft: #fbe7a6; --on-accent: #1c2747;
+  --sun: #d9480f; --sat: #1f4e9c; --birthday: #d9480f; --radius: 4px;
+}
+[data-theme="retro"] .calendar, [data-theme="retro"] .card, [data-theme="retro"] .settings,
+[data-theme="retro"] .profile-card, [data-theme="retro"] .panel { border-width: 2px; box-shadow: 4px 4px 0 var(--line); }
+[data-theme="retro"] .cell { border-color: color-mix(in srgb, var(--line) 35%, transparent); }
+[data-theme="retro"] .weekdays div { font-weight: 800; color: var(--text); border-bottom: 2px solid var(--line); }
+[data-theme="retro"] .month-title h2, [data-theme="retro"] .page-title { font-weight: 900; text-transform: uppercase; }
+[data-theme="retro"] .cell.today { background: var(--accent-soft); }
+[data-theme="retro"] .cell.today .date-num { border-radius: 2px; }
+/* 노랑은 글자·포커스 테두리로 쓰면 안 읽혀서 남색으로 */
+[data-theme="retro"] :is(.badge, .link-btn, .cal-toggle.on, .month-picker-grid button.now) { color: var(--text); }
+[data-theme="retro"] :focus-visible, [data-theme="retro"] input:focus { outline-color: var(--text); border-color: var(--text); }
+[data-theme="retro"] .primary-btn, [data-theme="retro"] .fab { border: 2px solid var(--line); box-shadow: 2px 2px 0 var(--line); }
+
+/* 노트: 모눈 노트, 아이보리 + 남색 잉크 + 옅은 격자 */
+:root[data-theme="note"] {
+  --page: #fbf8ef; --bg: #f2eee2; --surface: #fdfbf5; --side: #f7f3e8; --text: #1f2a52; --muted: #5f6680;
+  --line: #d5dbe2; --accent: #1f2a52; --accent-soft: #e4e8f1; --on-accent: #fdfbf5;
+  --sun: #c2410c; --sat: #2b59b8; --birthday: #b7791f; --radius: 2px;
+}
+[data-theme="note"] .calendar {
+  border-color: var(--text);
+  background: linear-gradient(#e6ebef 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, #e6ebef 1px, var(--surface) 1px) 0 0 / 16px 16px;
+}
+[data-theme="note"] .weekdays div { border-bottom: 1px solid var(--text); letter-spacing: .12em; }
+[data-theme="note"] .cell.today .date-num { background: none; color: var(--text) !important; box-shadow: inset 0 0 0 1.5px var(--text); }
+[data-theme="note"] .month-title h2, [data-theme="note"] .page-title { font-weight: 500; letter-spacing: .02em; }
+
+/* 모더니즘: 바우하우스 포스터, 베이지 + 검정 굵은 글자 + 빨강·파랑·노랑 */
+:root[data-theme="modern"] {
+  --page: #efe9dc; --bg: #e5dece; --surface: #f6f2e8; --side: #efe9dc; --text: #161616; --muted: #5c5a55;
+  --line: #161616; --accent: #d4351c; --accent-soft: #f5d6cc; --on-accent: #fff;
+  --sun: #c62d1f; --sat: #1d4aa8; --birthday: #c99200; --radius: 0px;
+}
+[data-theme="modern"] .cell { border-color: color-mix(in srgb, var(--line) 22%, transparent); }
+[data-theme="modern"] .calendar { border: none; border-top: 4px solid var(--line); }
+[data-theme="modern"] .weekdays div { font-weight: 800; color: var(--text); letter-spacing: .14em; }
+[data-theme="modern"] .month-title h2, [data-theme="modern"] .page-title { font-weight: 900; letter-spacing: -0.04em; }
+@media (min-width: 641px) { [data-theme="modern"] .month-title h2 { font-size: 28px; } }
+[data-theme="modern"] .cell.today .date-num { width: 28px; height: 28px; }
+/* 바우하우스 원·사각형·삼각형 장식 */
+[data-theme="modern"] .side-brand::after {
+  content: ''; width: 42px; height: 12px; margin-left: 6px;
+  background: radial-gradient(circle at 6px 6px, #f2b705 6px, transparent 6.5px),
+    linear-gradient(#d4351c, #d4351c) 15px 0 / 12px 12px no-repeat,
+    linear-gradient(to top right, transparent 50%, #1d4aa8 50%) 30px 0 / 6px 12px no-repeat,
+    linear-gradient(to top left, transparent 50%, #1d4aa8 50%) 36px 0 / 6px 12px no-repeat;
+}
+
+.theme-toggle { flex-wrap: wrap; }

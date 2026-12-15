@@ -772,7 +772,7 @@ function ProfileView({
         <div className="setting-row">
           <div>
             <strong>화면 테마</strong>
-            <p className="muted small">시스템 설정, 라이트, 다크 중에 골라요.</p>
+            <p className="muted small">라이트, 다크, 레트로, 노트, 모더니즘 중에 골라요.</p>
           </div>
           <ThemeToggle />
         </div>
