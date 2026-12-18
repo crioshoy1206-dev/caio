@@ -97,8 +97,8 @@ function Shell({ user }) {
   const [searching, setSearching] = useState(false)
   const [addNonce, setAddNonce] = useState(0) // 늘어날 때마다 날짜 패널의 '새 일정' 입력칸을 엽니다
   const [addFor, setAddFor] = useState(null)
-  const [weekPick, setWeekPick] = useState(false) // 넓은 화면의 시간표에서 날짜를 눌러 연 창
-  useEffect(() => { setWeekPick(false); if (tab !== 'calendar') setAddFor(null) }, [tab])
+  // 넓은 화면의 시간표 옆에는 고른 날짜의 할 일을 띄워 둡니다
+  useEffect(() => { if (wide && tab === 'week') setDayOpen('todos'); if (tab !== 'calendar') setAddFor(null) }, [tab])
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [layers, toggleLayer] = useLayers()
   const wide = useWide()
@@ -195,8 +195,7 @@ function Shell({ user }) {
     }
   }
   const closeDay = () => {
-    if (wide && tab === 'week') setWeekPick(false)
-    else setDayOpen(null)
+    setDayOpen(null)
   }
   // 선택한 날짜(없으면 오늘)에 새 일정 · 할 일 입력칸을 바로 엽니다
   const addNew = (kind = 'events') => {
@@ -241,7 +240,7 @@ function Shell({ user }) {
     return () => window.removeEventListener('keydown', fn)
   }, [])
   // 뒤로가기(안드로이드 버튼 · 스와이프): 앱을 나가기 전에 열린 창을 닫고, 다른 탭이면 캘린더로 돌아옵니다
-  const dayShown = !!dayOpen && (wide ? (tab === 'week' ? weekPick : tab === 'calendar') : true)
+  const dayShown = !!dayOpen && (wide ? tab === 'week' || tab === 'calendar' : true)
   const canBack = !!(showShortcuts || showCategories || showRecurring || openShared || creatingShared
     || dayShown || searching || tab !== 'calendar')
   const backRef = useRef()
@@ -362,7 +361,7 @@ function Shell({ user }) {
           <WeekView
             weekStart={weekStart} setWeekStart={setWeekStart} today={today} days={days}
             recurring={recurring} colorOf={colorOf}
-            onPick={(key, t) => { setWeekPick(true); openDay(key, t) }} onManageRecurring={() => setShowRecurring(true)}
+            onPick={(key, t) => openDay(key, wide ? 'todos' : t)} onManageRecurring={() => setShowRecurring(true)}
             shared={visibleShared.filter((e) => isJoined(e, user.uid))} onOpenShared={setOpenShared}
             wide={wide} onView={setTab}
           />
@@ -384,7 +383,7 @@ function Shell({ user }) {
           />
         )}
       </div>
-      {wide && tab === 'calendar' && dayOpen && renderDay(true)}
+      {wide && (tab === 'calendar' || tab === 'week') && dayOpen && renderDay(true)}
       </div>
 
       {study.timer && <TimerBar timer={study.timer} onStop={study.stop} />}
@@ -408,7 +407,7 @@ function Shell({ user }) {
             onClose={() => setSearching(false)}
             onPick={(key) => { setSearching(false); setTab('calendar'); openDay(key) }} />
         )}
-        {dayOpen && (wide ? tab === 'week' && weekPick : true) && renderDay(false)}
+        {dayOpen && !wide && renderDay(false)}
       {creatingShared && (
         <SharedEventForm user={user} dateKey={creatingShared} friends={friends}
           onClose={() => setCreatingShared(null)}
