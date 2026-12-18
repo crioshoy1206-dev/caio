@@ -8,6 +8,7 @@ import {
 import { holidayOn } from './holidays.js'
 import DayPanel from './DayPanel.jsx'
 import RecurringManager from './RecurringManager.jsx'
+import { watchReminders } from './reminders.js'
 import { CategoryManager, CategoryProvider, DEFAULT_CATEGORIES, textOn } from './categories.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
 import InstallRow from './InstallRow.jsx'
@@ -21,6 +22,8 @@ import { lunarLabel, lunarOf } from './lunar.js'
 import { birthdaysBetween, birthdayText, loadFriendBirthdays, saveMyBirthday, watchMyBirthday } from './birthdays.js'
 import { FriendsView, SHARED_COLOR, SharedEventForm, SharedEventModal } from './Social.jsx'
 import { ensureProfile, isJoined, myStatus, watchFriends, watchSharedEvents } from './social.js'
+import { StudyView, TimerBar, useStudy } from './Study.jsx'
+import { studyIdOf, withStudy } from './study.js'
 
 export default function App() {
   const [user, setUser] = useState(undefined)
@@ -83,7 +86,7 @@ function Shell({ user }) {
   const [days, setDays] = useState({})
   const [recurring, setRecurring] = useState([])
   const [showRecurring, setShowRecurring] = useState(false)
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES)
+  const [categories, setCategories] = useState(() => withStudy(DEFAULT_CATEGORIES))
   const [showCategories, setShowCategories] = useState(false)
   const [hiddenCats, setHiddenCats] = useState([])
   const [friendCode, setFriendCode] = useState('')
@@ -94,8 +97,8 @@ function Shell({ user }) {
   const [searching, setSearching] = useState(false)
   const [addNonce, setAddNonce] = useState(0) // 늘어날 때마다 날짜 패널의 '새 일정' 입력칸을 엽니다
   const [addFor, setAddFor] = useState(null)
-  const [weekPick, setWeekPick] = useState(false) // 넓은 화면의 시간표에서 날짜를 눌러 연 창
-  useEffect(() => { setWeekPick(false); if (tab !== 'calendar') setAddFor(null) }, [tab])
+  // 넓은 화면의 시간표 옆에는 고른 날짜의 할 일을 띄워 둡니다
+  useEffect(() => { if (wide && tab === 'week') setDayOpen('todos'); if (tab !== 'calendar') setAddFor(null) }, [tab])
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [layers, toggleLayer] = useLayers()
   const wide = useWide()
@@ -117,6 +120,7 @@ function Shell({ user }) {
     [user.uid, weekStart, weekTo],
   )
   useEffect(() => watchSetting(user.uid, 'recurring', [], setRecurring), [user.uid])
+  useEffect(() => watchReminders(user.uid), [user.uid])
   useEffect(() => {
     ensureProfile(user).then((p) => setFriendCode(p.friendCode)).catch(() => {})
   }, [user])
@@ -144,7 +148,9 @@ function Shell({ user }) {
   const pendingCount = friends.filter((f) => f.status === 'pending' && f.incoming).length +
     sharedEvents.filter((e) => myStatus(e, user.uid) === 'invited').length
   const openSharedEvent = sharedEvents.find((e) => e.id === openShared)
-  useEffect(() => watchSetting(user.uid, 'categories', DEFAULT_CATEGORIES, setCategories), [user.uid])
+  useEffect(() => watchSetting(user.uid, 'categories', DEFAULT_CATEGORIES, (list) => setCategories(withStudy(list))), [user.uid])
+  const studyId = studyIdOf(categories)
+  const study = useStudy(user.uid)
   useEffect(() => {
     runPendingImport(user.uid).catch((e) => console.error('가져오기 실패', e))
     // 사이트에 올려 둔 내 몫의 가져오기 파일이 있으면 합칩니다 (같은 id는 다시 넣지 않음)
@@ -161,7 +167,8 @@ function Shell({ user }) {
     setRecurring(items)
     saveSetting(user.uid, 'recurring', items).catch(saveError)
   }
-  const updateCategories = (items) => {
+  const updateCategories = (list) => {
+    const items = withStudy(list)
     setCategories(items)
     saveSetting(user.uid, 'categories', items).catch(saveError)
   }
@@ -188,8 +195,7 @@ function Shell({ user }) {
     }
   }
   const closeDay = () => {
-    if (wide && tab === 'week') setWeekPick(false)
-    else setDayOpen(null)
+    setDayOpen(null)
   }
   // 선택한 날짜(없으면 오늘)에 새 일정 · 할 일 입력칸을 바로 엽니다
   const addNew = (kind = 'events') => {
@@ -226,12 +232,42 @@ function Shell({ user }) {
       const delta = k === '[' ? -1 : 1
       if (tab === 'week') setWeekStart((w) => addDays(w, delta * 7))
       else moveMonth(delta)
-    } else if (['1', '2', '3', '4'].includes(k)) setTab(['calendar', 'week', 'friends', 'me'][Number(k) - 1])
+    } else if (['1', '2', '3', '4', '5'].includes(k)) setTab(NAV[Number(k) - 1][0])
   }
   useEffect(() => {
     const fn = (e) => keyRef.current(e)
     window.addEventListener('keydown', fn)
     return () => window.removeEventListener('keydown', fn)
+  }, [])
+  // 뒤로가기(안드로이드 버튼 · 스와이프): 앱을 나가기 전에 열린 창을 닫고, 다른 탭이면 캘린더로 돌아옵니다
+  const dayShown = !!dayOpen && (wide ? tab === 'week' || tab === 'calendar' : true)
+  const canBack = !!(showShortcuts || showCategories || showRecurring || openShared || creatingShared
+    || dayShown || searching || tab !== 'calendar')
+  const backRef = useRef()
+  backRef.current = () => {
+    if (showShortcuts) setShowShortcuts(false)
+    else if (showCategories) setShowCategories(false)
+    else if (showRecurring) setShowRecurring(false)
+    else if (openShared) setOpenShared(null)
+    else if (creatingShared) setCreatingShared(null)
+    else if (dayShown) closeDay()
+    else if (searching) setSearching(false)
+    else if (tab !== 'calendar') setTab('calendar')
+  }
+  // 되돌릴 것이 있는 동안에만 기록 한 칸을 끼워 둡니다 (× 로 닫아 필요 없어지면 그 칸을 걷어 냄)
+  const unguarding = useRef(false)
+  useEffect(() => {
+    const guarded = history.state?.caioBack
+    if (canBack && !guarded) history.pushState({ caioBack: true }, '')
+    else if (!canBack && guarded && !unguarding.current) { unguarding.current = true; history.back() }
+  })
+  useEffect(() => {
+    const fn = () => {
+      if (unguarding.current) unguarding.current = false // 우리가 걷어 낸 칸: 아무것도 닫지 않음
+      else backRef.current()
+    }
+    window.addEventListener('popstate', fn)
+    return () => window.removeEventListener('popstate', fn)
   }, [])
   // 달력에서 블록을 다른 날짜로 끌어 놓았을 때
   const dropBlock = ({ kind, item, key, grab }, target) => {
@@ -272,6 +308,8 @@ function Shell({ user }) {
           }}
           onOpenShared={setOpenShared}
           onCreateShared={() => setCreatingShared(selected)}
+          studyId={studyId}
+          study={study}
         />
   )
 
@@ -323,7 +361,7 @@ function Shell({ user }) {
           <WeekView
             weekStart={weekStart} setWeekStart={setWeekStart} today={today} days={days}
             recurring={recurring} colorOf={colorOf}
-            onPick={(key, t) => { setWeekPick(true); openDay(key, t) }} onManageRecurring={() => setShowRecurring(true)}
+            onPick={(key, t) => openDay(key, wide ? 'todos' : t)} onManageRecurring={() => setShowRecurring(true)}
             shared={visibleShared.filter((e) => isJoined(e, user.uid))} onOpenShared={setOpenShared}
             wide={wide} onView={setTab}
           />
@@ -331,6 +369,9 @@ function Shell({ user }) {
         {tab === 'friends' && (
           <FriendsView user={user} friendCode={friendCode} friends={friends} sharedEvents={sharedEvents}
             today={today} onOpenEvent={setOpenShared} />
+        )}
+        {tab === 'study' && (
+          <StudyView uid={user.uid} today={today} recurring={recurring} studyId={studyId} study={study} />
         )}
         {tab === 'me' && (
           <ProfileView
@@ -342,9 +383,10 @@ function Shell({ user }) {
           />
         )}
       </div>
-      {wide && tab === 'calendar' && dayOpen && renderDay(true)}
+      {wide && (tab === 'calendar' || tab === 'week') && dayOpen && renderDay(true)}
       </div>
 
+      {study.timer && <TimerBar timer={study.timer} onStop={study.stop} />}
       {!wide && (
       <nav className="bottom-nav" aria-label="메뉴">
         {NAV.map(([id, d, label]) => [id, <NavIcon key={id} d={d} />, label]).map(([id, icon, label]) => (
@@ -365,7 +407,7 @@ function Shell({ user }) {
             onClose={() => setSearching(false)}
             onPick={(key) => { setSearching(false); setTab('calendar'); openDay(key) }} />
         )}
-        {dayOpen && (wide ? tab === 'week' && weekPick : true) && renderDay(false)}
+        {dayOpen && !wide && renderDay(false)}
       {creatingShared && (
         <SharedEventForm user={user} dateKey={creatingShared} friends={friends}
           onClose={() => setCreatingShared(null)}
@@ -388,6 +430,7 @@ const NAV = [
   ['calendar', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', '캘린더'],
   ['week', 'M4 4h16v16H4zM4 9h16M9 4v16M14 4v16', '시간표'],
   ['friends', 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.8c2.1.6 3.5 2.3 3.5 5.2', '친구'],
+  ['study', 'M4 5.5C6.5 4 9.5 4 12 5.5v14c-2.5-1.5-5.5-1.5-8 0zM12 5.5c2.5-1.5 5.5-1.5 8 0v14c-2.5-1.5-5.5-1.5-8 0z', '공부'],
   ['me', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5', '내 정보'],
 ]
 
@@ -660,7 +703,7 @@ function WeekView({
   const all = keys.flatMap(slotsOf)
   const startHour = Math.min(8, ...all.map((x) => Math.floor(toMinutes(x.start) / 60)))
   const endHour = Math.max(18, ...all.map((x) => Math.ceil(toMinutes(x.end) / 60)))
-  const HOUR = 52
+  const HOUR = 44
   const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i)
   // 시간을 정한 일정은 아래 시간표에 나오므로 위 '일정' 줄에는 시간 없는 것만
   const untimed = (k) => (days[k]?.events || []).filter((ev) => !ev.startTime)
@@ -772,7 +815,7 @@ function ProfileView({
         <div className="setting-row">
           <div>
             <strong>화면 테마</strong>
-            <p className="muted small">시스템 설정, 라이트, 다크 중에 골라요.</p>
+            <p className="muted small">라이트, 다크, 레트로, 노트, 모더니즘 중에 골라요.</p>
           </div>
           <ThemeToggle />
         </div>

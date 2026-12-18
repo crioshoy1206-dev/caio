@@ -1,13 +1,16 @@
 // 저장소: Firebase 설정이 있으면 구글 로그인 + Firestore, 없으면 브라우저에만 저장하는 체험 모드.
 import { initializeApp } from 'firebase/app'
 import {
-  getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut,
+  getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut,
 } from 'firebase/auth'
+import { Capacitor } from '@capacitor/core'
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication'
 import {
   getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, where, documentId,
   getDoc, getDocs, writeBatch,
 } from 'firebase/firestore'
 import { addDays } from './date.js'
+import { importTodos } from './study.js'
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -77,8 +80,16 @@ export async function login() {
     window.dispatchEvent(new Event('demo-auth'))
     return
   }
-  await signInWithPopup(auth, new GoogleAuthProvider())
+  if (isApp) await signInWithCredential(auth, await googleCredential())
+  else await signInWithPopup(auth, new GoogleAuthProvider())
 }
+
+// 안드로이드 앱의 WebView에서는 구글 로그인 팝업이 막혀서, 기기 계정으로 받은 토큰으로 로그인합니다
+export async function googleCredential() {
+  const { credential } = await FirebaseAuthentication.signInWithGoogle()
+  return GoogleAuthProvider.credential(credential.idToken)
+}
+export const isApp = Capacitor.isNativePlatform()
 
 export async function logout() {
   if (!hasFirebase) {
@@ -86,6 +97,7 @@ export async function logout() {
     window.dispatchEvent(new Event('demo-auth'))
     return
   }
+  if (isApp) await FirebaseAuthentication.signOut()
   await signOut(auth)
 }
 
@@ -164,13 +176,13 @@ export async function runPendingImport(uid) {
 }
 
 // 가져오기 파일 형식: { cats: [카테고리 id], add: [새 카테고리], rows: [...] }
-export async function importPayload(uid, { version, cats = [], add: addCategories = [], rows = [], recurring = [], recurringUpdate = [], removeItems = [], skipRecurring = [] }) {
+export async function importPayload(uid, { version, cats = [], add: addCategories = [], rows = [], recurring = [], recurringUpdate = [], removeItems = [], skipRecurring = [], todos = [] }) {
   // version이 있는 파일은 한 번만 적용합니다 (나중에 직접 고친 내용을 되돌리지 않도록)
   const logRef = version && doc(db, 'users', uid, 'settings', 'importLog')
   if (logRef && ((await getDoc(logRef)).data()?.done || []).includes(version)) return 0
   // rows: [시작일, 마지막 날(여러 날이면), 제목, 시작, 끝, 카테고리 번호, 메모]
   const days = {}
-  const dayOf = (k) => (days[k] ||= { events: [], timetable: [] })
+  const dayOf = (k) => (days[k] ||= { events: [], timetable: [], todos: [] })
   rows.forEach(([date, endDate, title, start, end, cat, memo], i) => {
     const categoryId = cats[cat]
     if (start) {
@@ -182,7 +194,9 @@ export async function importPayload(uid, { version, cats = [], add: addCategorie
       dayOf(k).events.push({ id: `tb${i}-${j}`, title, memo, categoryId })
     }
   })
-  const count = rows.length
+  const validTodos = importTodos(todos)
+  validTodos.forEach(({ date, ...todo }) => dayOf(date).todos.push(todo))
+  const count = rows.length + validTodos.length
   const keys = Object.keys(days).sort()
   const existing = {}
   if (keys.length) {
@@ -201,7 +215,7 @@ export async function importPayload(uid, { version, cats = [], add: addCategorie
     const cur = existing[k] || {}
     return [k, {
       events: merge(cur.events, days[k].events),
-      todos: cur.todos || [],
+      todos: merge(cur.todos, days[k].todos),
       timetable: merge(cur.timetable, days[k].timetable),
       ...(cur.skipRecurring ? { skipRecurring: cur.skipRecurring } : {}),
     }]
@@ -243,6 +257,7 @@ export async function importPayload(uid, { version, cats = [], add: addCategorie
       ...cur,
       events: (cur.events || []).filter((x) => !drop.has(x.id)),
       timetable: (cur.timetable || []).filter((x) => !drop.has(x.id)),
+      todos: (cur.todos || []).filter((x) => !drop.has(x.id)),
       ...(skip.length ? { skipRecurring: [...new Set([...(cur.skipRecurring || []), ...skip])] } : {}),
     })
   }
