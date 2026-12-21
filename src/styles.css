@@ -970,3 +970,6 @@ body:has(.timer-bar) .app { padding-bottom: calc(140px + env(safe-area-inset-bot
 }
 
 .theme-toggle { flex-wrap: wrap; }
+.update-modal { width: min(360px, 100%); padding: 20px; }
+.update-modal h3 { margin: 0 0 6px; }
+.update-modal .row-actions { margin-top: 16px; }
