@@ -4,6 +4,9 @@ const MODES = [
   ['system', '자동', '시스템 설정 따라가기'],
   ['light', '라이트', '라이트 테마'],
   ['dark', '다크', '다크 테마'],
+  ['retro', '레트로', '레트로 테마'],
+  ['note', '노트', '노트 테마'],
+  ['modern', '모던', '모더니즘 테마'],
 ]
 const KEY = 'my-calendar-theme'
 

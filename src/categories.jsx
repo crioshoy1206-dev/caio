@@ -1,8 +1,9 @@
 import { createContext, useContext, useState } from 'react'
 
+// 색상환 순서, 서로 헷갈리는 비슷한 색은 두지 않음 (COLORS[5]=청록이 새 카테고리 기본값)
 export const COLORS = [
-  '#4f6bed', '#e5484d', '#30a46c', '#f5a524', '#8e4ec6',
-  '#12a594', '#e93d82', '#0090ff', '#f76b15', '#6e7781',
+  '#e5484d', '#f76b15', '#f5a524', '#8ab51e', '#30a46c', '#12a594', '#0090ff',
+  '#4f6bed', '#8e4ec6', '#e93d82', '#9b2c4a', '#2f3f8f', '#a0705a', '#6e7781',
 ]
 export const newId = () => Math.random().toString(36).slice(2, 10)
 
@@ -97,12 +98,14 @@ export function CategoryManager({ onClose }) {
   const submit = (e) => {
     e.preventDefault()
     if (!name.trim()) return
-    if (editing) setCategories(categories.map((c) => (c.id === editing ? { ...c, name: name.trim(), color } : c)))
+    // 공부 카테고리(fixed)는 이름을 바꾸거나 지울 수 없고 색만 바꿉니다
+    if (editing) setCategories(categories.map((c) => (c.id === editing ? { ...c, name: c.fixed ? c.name : name.trim(), color } : c)))
     else setCategories([...categories, { id: newId(), name: name.trim(), color }])
     setName('')
     setEditing(null)
   }
   const edit = (c) => { setName(c.name); setColor(c.color); setEditing(c.id) }
+  const lockedName = !!categories.find((c) => c.id === editing)?.fixed
   const remove = (id) => {
     if (confirmId !== id) return setConfirmId(id)
     setConfirmId(null)
@@ -121,7 +124,8 @@ export function CategoryManager({ onClose }) {
           <button className="del big" onClick={onClose} aria-label="닫기">×</button>
         </div>
         <form className="form" onSubmit={submit}>
-          <input placeholder="카테고리 이름 (예: 동아리, 학원)" value={name} onChange={(e) => setName(e.target.value)} />
+          <input placeholder="카테고리 이름 (예: 동아리, 학원)" value={name} onChange={(e) => setName(e.target.value)}
+            disabled={lockedName} aria-label="카테고리 이름" />
           <div className="row">
             <ColorSwatches value={color} onChange={setColor} />
           </div>
@@ -136,7 +140,7 @@ export function CategoryManager({ onClose }) {
               <button className="cat-row-main" onClick={() => edit(c)}>
                 <i />{c.name}
               </button>
-              {confirmId === c.id
+              {c.fixed ? <span className="muted small">기본</span> : confirmId === c.id
                 ? <button className="danger-btn" onClick={() => remove(c.id)}>삭제</button>
                 : <button className="del" aria-label="삭제" onClick={() => remove(c.id)}>×</button>}
             </li>
